@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "twinshield"
+version = "0.1.0.dev0"
+description = "Measure identity leakage and utility of anonymized multi-camera video"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "prxcode" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=10.3",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Repository = "https://github.com/prxcode/twinshield"
+
+[project.scripts]
+twinshield = "twinshield.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twinshield"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "configs", "docs", "README.md", "LICENSE", "CONTRIBUTING.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

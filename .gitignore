@@ -1,0 +1,39 @@
+# personal notes
+private/
+.vscode/
+.idea/
+*.docx
+*.pdf
+
+# secrets
+.env
+.env.*
+*.pem
+*.key
+
+# datasets, outputs and model weights
+data/
+runs/
+*.mp4
+*.avi
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# system
+.DS_Store
+Thumbs.db
+desktop.ini
