@@ -1,0 +1,10 @@
+name: fixture_solid
+source:
+  name: saved
+  root: data/fixture
+anonymizer:
+  name: solid
+probes:
+  - name: color_reid
+utility:
+  - name: motion

@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from twinshield.audit.jsonl import JsonlAudit
+from twinshield.core.config import RunConfig, SourceConfig
+from twinshield.core.interfaces import VideoSource
+from twinshield.core.registry import lookup
+from twinshield.core.types import AuditEvent, Metric
+from twinshield.sources.saved import ClipWriter, SavedSource
+
+
+def open_source(cfg: SourceConfig) -> VideoSource:
+    return lookup("source", cfg.name)(cfg)
+
+
+def run(cfg: RunConfig) -> Path:
+    # build everything first so a typo in the config fails before any work is done
+    raw = open_source(cfg.source)
+    anonymizer = lookup("anonymizer", cfg.anonymizer.name)(cfg.anonymizer, cfg.seed)
+    for probe in cfg.probes:
+        if probe.attacker != "frozen":
+            raise ValueError(f"{probe.name}: only the frozen attacker works in v0.1")
+    evaluators = [(c, lookup("probe", c.name)(c, cfg.seed)) for c in cfg.probes]
+    evaluators += [(c, lookup("utility", c.name)(c, cfg.seed)) for c in cfg.utility]
+
+    run_id = f"{cfg.name}-{cfg.fingerprint()}-{datetime.now():%Y%m%d-%H%M%S-%f}"
+    run_dir = cfg.out_dir / run_id
+    run_dir.mkdir(parents=True)
+    audit = JsonlAudit(run_dir / "audit.jsonl")
+
+    def log(kind: str, **fields) -> None:
+        audit.log(AuditEvent(run_id=run_id, kind=kind, **fields))
+
+    log("run_start", details={"config": cfg.fingerprint()})
+    writer = ClipWriter(run_dir / "anon")
+    for camera in raw.cameras:
+        if cfg.anonymizer.scope != "session":
+            anonymizer.reset()
+        for clip in raw.clips(camera):
+            where = {"camera_id": camera, "frame_ids": tuple(clip.frame_ids)}
+            log("raw_read", **where)
+            writer.add(anonymizer.anonymize(clip))
+            log("anonymize", **where, details={"method": cfg.anonymizer.name})
+    writer.close()
+
+    anon = SavedSource(SourceConfig(name="saved", root=run_dir / "anon", split="all"))
+    metrics: list[Metric] = []
+    for part, evaluator in evaluators:
+        try:
+            found = evaluator.evaluate(raw, anon)
+        except Exception as error:
+            note = f"{type(error).__name__}: {error}"
+            found = [Metric(name=part.name, status="failed", higher_is_better=False, note=note)]
+        metrics += found
+        log("evaluate", details={"name": part.name, "status": [m.status for m in found]})
+    log("run_end")
+
+    results = {
+        "run_id": run_id,
+        # local folders are left out so results can be shared
+        "config": cfg.model_dump(mode="json", exclude={"out_dir": True, "source": {"root"}}),
+        "metrics": [m.model_dump(mode="json") for m in metrics],
+        "audit_head": audit.head,
+    }
+    (run_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return run_dir

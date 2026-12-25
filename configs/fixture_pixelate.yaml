@@ -1,0 +1,10 @@
+name: fixture_pixelate
+source:
+  name: saved
+  root: data/fixture
+anonymizer:
+  name: pixelate
+probes:
+  - name: color_reid
+utility:
+  - name: motion

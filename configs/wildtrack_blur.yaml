@@ -1,0 +1,10 @@
+name: wildtrack_blur
+source:
+  name: wildtrack
+  root: data/Wildtrack_dataset
+anonymizer:
+  name: blur
+probes:
+  - name: color_reid
+utility:
+  - name: motion

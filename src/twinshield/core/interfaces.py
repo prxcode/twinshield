@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterator, Sequence
+
+from twinshield.core.config import (
+    AnonymizerConfig,
+    ProbeConfig,
+    SourceConfig,
+    UtilityConfig,
+)
+from twinshield.core.types import AuditEvent, Clip, Metric
+
+
+class VideoSource(ABC):
+    """Real footage, saved anonymized output and simulator renders all use this."""
+
+    def __init__(self, cfg: SourceConfig) -> None:
+        self.cfg = cfg
+
+    @property
+    @abstractmethod
+    def cameras(self) -> Sequence[str]: ...
+
+    @abstractmethod
+    def clips(self, camera_id: str) -> Iterator[Clip]:
+        """Yield clips in time order. Must give the same clips every time it is called."""
+
+
+class Anonymizer(ABC):
+    def __init__(self, cfg: AnonymizerConfig, seed: int) -> None:
+        self.cfg = cfg
+        self.seed = seed
+
+    @abstractmethod
+    def anonymize(self, clip: Clip) -> Clip:
+        """Return a new clip with the same shape and frame ids. Never edit the input."""
+
+    def reset(self) -> None:  # noqa: B027
+        """Clear identity memory. Called between cameras unless scope is session."""
+
+
+class LeakageProbe(ABC):
+    def __init__(self, cfg: ProbeConfig, seed: int) -> None:
+        self.cfg = cfg
+        self.seed = seed
+
+    def fit(self, raw: VideoSource, anon: VideoSource) -> None:
+        """Train on the train split. A frozen attacker leaves this as is."""
+        if self.cfg.attacker != "frozen":
+            raise NotImplementedError(f"{type(self).__name__} has no {self.cfg.attacker} attack")
+
+    @abstractmethod
+    def evaluate(self, raw: VideoSource, anon: VideoSource) -> list[Metric]: ...
+
+
+class UtilityEvaluator(ABC):
+    def __init__(self, cfg: UtilityConfig, seed: int) -> None:
+        self.cfg = cfg
+        self.seed = seed
+
+    @abstractmethod
+    def evaluate(self, raw: VideoSource, anon: VideoSource) -> list[Metric]: ...
+
+
+class AuditLogger(ABC):
+    """Append only log. Do not put person ids or image data in event details."""
+
+    @abstractmethod
+    def log(self, event: AuditEvent) -> None: ...
+
+    @abstractmethod
+    def verify(self) -> bool:
+        """Return False if any stored event was changed, removed or reordered."""
