@@ -2,9 +2,11 @@ name: wildtrack_blur
 source:
   name: wildtrack
   root: data/Wildtrack_dataset
+  split: test
 anonymizer:
   name: blur
 probes:
   - name: color_reid
+  - name: osnet
 utility:
-  - name: motion
+  - name: detection

@@ -8,7 +8,9 @@ MODULES = (
     "twinshield.sources.wildtrack",
     "twinshield.anonymizers.redact",
     "twinshield.probes.reid",
+    "twinshield.probes.osnet",
     "twinshield.utility.motion",
+    "twinshield.utility.detection",
 )
 
 _classes: dict[tuple[str, str], type] = {}

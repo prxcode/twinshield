@@ -52,7 +52,6 @@ class RunConfig(StrictModel):
     name: str
     seed: int = 0
     out_dir: Path = Path("runs")
-    max_vram_gb: float = Field(default=7.5, gt=0)
     source: SourceConfig
     anonymizer: AnonymizerConfig
     probes: tuple[ProbeConfig, ...] = ()

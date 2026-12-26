@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from abc import abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
@@ -65,17 +66,20 @@ class ReidParams(StrictModel):
 
 
 class ReidProbe(LeakageProbe):
-    """Cross-camera search. A subclass only has to turn a crop into a unit vector."""
+    """Cross-camera search. A subclass only has to turn crops into unit vectors."""
+
+    batch_size = 16
 
     def __init__(self, cfg: ProbeConfig, seed: int) -> None:
         super().__init__(cfg, seed)
         self.params = ReidParams(**cfg.params)
 
-    def embed(self, crop: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
+    @abstractmethod
+    def embed(self, crops: list[np.ndarray]) -> np.ndarray:
+        """Return one row per crop. Gets at most batch_size crops."""
 
     def collect(self, source: VideoSource) -> Crops:
-        features, people, cameras = [], [], []
+        features, people, cameras, waiting = [], [], [], []
         for camera in source.cameras:
             for clip in source.clips(camera):
                 for image, boxes in zip(clip.images, clip.boxes, strict=True):
@@ -85,12 +89,17 @@ class ReidProbe(LeakageProbe):
                             continue
                         if crop.shape[0] < self.params.min_height:
                             continue
-                        features.append(self.embed(crop))
+                        waiting.append(crop)
                         people.append(box.person_id)
                         cameras.append(camera)
+                        if len(waiting) == self.batch_size:
+                            features.append(self.embed(waiting))
+                            waiting = []
+        if waiting:
+            features.append(self.embed(waiting))
         if not features:
             raise ValueError("no labelled person crops found")
-        return Crops(np.stack(features), np.array(people), np.array(cameras))
+        return Crops(np.concatenate(features), np.array(people), np.array(cameras))
 
     def evaluate(self, raw: VideoSource, anon: VideoSource) -> list[Metric]:
         raw_crops, anon_crops = self.collect(raw), self.collect(anon)
@@ -164,7 +173,10 @@ class ReidProbe(LeakageProbe):
 class ColorReid(ReidProbe):
     """Simple attacker that compares clothing colours in three body parts."""
 
-    def embed(self, crop: np.ndarray) -> np.ndarray:
+    def embed(self, crops: list[np.ndarray]) -> np.ndarray:
+        return np.stack([self.histogram(crop) for crop in crops])
+
+    def histogram(self, crop: np.ndarray) -> np.ndarray:
         small = np.asarray(Image.fromarray(crop).resize((32, 96), Image.Resampling.BILINEAR))
         parts = [
             np.bincount(part[..., c].ravel() // 16, minlength=16)

@@ -1,0 +1,12 @@
+name: wildtrack_subset_none
+source:
+  name: wildtrack
+  root: data/Wildtrack_subset
+  split: all
+anonymizer:
+  name: none
+probes:
+  - name: color_reid
+  - name: osnet
+utility:
+  - name: detection
