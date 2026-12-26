@@ -9,7 +9,7 @@ Bug reports, fixes, docs and new components are all welcome. For anything big, o
 3. Install with the dev tools and run the tests:
 
 ```
-pip install -e ".[dev]"
+pip install -e ".[dev,models]"
 pytest
 ```
 

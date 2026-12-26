@@ -13,17 +13,18 @@ Released after these checks passed: a no-op anonymizer gives leakage of 1, the n
 
 ## v0.2 Stronger attacks
 
-- [ ] bigger Re-ID model as a second neural attacker
-- [ ] redaction with detected boxes, so missed people count as leaks
-- [ ] attackers trained on anonymized output
-- [ ] joining tracks across cameras by time and place
-- [ ] vision language model that guesses clothing and carried items
-- [ ] tracking as a utility score
+- [x] attacker trained on anonymized output
+- [x] joining tracks across cameras by place and look
+- [x] vision language model that describes clothing and carried items
+- [x] tracking as a utility score
+- [x] table that compares leakage against utility
+- [ ] hand made clothing labels, to check the vision language model itself
 
-Release when every attack falls to chance with shuffled ids, and trained attackers are at least as strong as untrained ones.
+Released after these checks passed: a no-op anonymizer gives leakage of 1 for the attacks that are not trained, the OSNet attack falls to chance when identities are swapped (60 swaps on real frames), the trained attacker beats the untrained one on blur and pixelate, and at least 98% of the VLM replies can be used.
 
 ## v0.3 Synthetic people
 
+- [ ] redaction with detected boxes, so missed people count as leaks
 - [ ] replace people with generated ones that keep the pose
 - [ ] compare keeping a fake identity for a frame, a track or a session
 

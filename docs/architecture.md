@@ -25,7 +25,9 @@ VideoSource -> Clip -> Anonymizer -> PNG files -> SavedSource
 | `src/twinshield/utility` | usefulness scores |
 | `src/twinshield/audit` | hash chained log |
 | `src/twinshield/report` | result tables |
-| `configs` | one YAML file per experiment |
+| `configs` | one folder per experiment |
+| `scripts` | dataset download |
+| `licenses` | licenses of code taken from other projects |
 
 ## Base classes
 
@@ -35,7 +37,7 @@ They are in `core/interfaces.py`.
 |---|---|---|
 | `VideoSource` | `cameras`, `clips(camera_id)` | time order, same clips on every call |
 | `Anonymizer` | `anonymize(clip)` | same shape and frame ids, do not edit the input |
-| `LeakageProbe` | `evaluate(raw, anon)` | return a list of `Metric` |
+| `LeakageProbe` | `evaluate(raw, anon)`, and `fit(raw, anon)` if it trains | return a list of `Metric` |
 | `UtilityEvaluator` | `evaluate(raw, anon)` | return a list of `Metric` |
 | `AuditLogger` | `log(event)`, `verify()` | append only, no person ids |
 
@@ -51,17 +53,15 @@ Create `src/twinshield/anonymizers/gray.py`:
 import numpy as np
 
 from twinshield.anonymizers.redact import BoxRedactor
-from twinshield.core.registry import register
 
 
-@register("anonymizer", "gray")
 class Gray(BoxRedactor):
     def redact(self, crop: np.ndarray) -> np.ndarray:
         gray = crop.mean(axis=-1, keepdims=True).astype(np.uint8)
         return np.broadcast_to(gray, crop.shape)
 ```
 
-Add `"twinshield.anonymizers.gray"` to `MODULES` in `core/registry.py`. Copy `configs/fixture_blur.yaml`, change both names to `gray`, and run it.
+Add `"gray": "twinshield.anonymizers.gray:Gray"` to the anonymizers in `core/registry.py`. Copy `configs/fixture/blur.yaml`, change both names to `gray`, and run it.
 
 For a new Re-ID attack, subclass `ReidProbe` in `probes/reid.py` and write `embed(crops)`. It gets a list of up to `batch_size` crops and returns one row per crop, each scaled to length 1. `probes/osnet.py` is a short example.
 
@@ -74,10 +74,22 @@ If your component needs model weights, add a `Weights` entry with the download l
 **Leakage:**
 
 ```
-leakage = (map_anon - map_chance) / (map_raw - map_chance)
+leakage = (map_anon - map_chance_anon) / (map_raw - map_chance_raw)
 ```
 
 It can go a bit below 0 or above 1. If the attack does not beat chance on the original video, leakage is marked `failed`, because a broken attack would make everything look private.
+
+**Trained attacks:** a probe with `attacker: adaptive` gets `fit(raw, anon)` with the training part before it is tested. `trained_osnet` leaves out every test person it has seen in training. Leakage is still measured against the untrained model on original video, so 1 means the same thing for every attack.
+
+**Chance:** `map_chance_raw` and `map_chance_anon` are the mAP of the same search when it uses crops of other people from the same camera. The usual formula for a random order is too low here, because crops of one person look alike and end up next to each other in the ranking. v0.1 used that formula, so its leakage is a little higher.
+
+**Trajectory:** `trajectory.idf1_*` tells how many boxes end up with the right person when tracks from all cameras are joined, using only the place (`motion`), only the look (`look`) or both. `idf1_no_attack` is the score without joining anything.
+
+**VLM:** the model answers fixed questions about clothes and bags. `vlm.kappa_*` is Cohen's kappa between its answers on the original and on the anonymized crop, 0 means no better than random. The answers are also used to search for the same person in other cameras.
+
+**Tracking utility:** IDF1 of a simple tracker inside each camera, using boxes from the detector.
+
+**Trade-off:** `twinshield pareto` takes the strongest appearance attack of each run and compares it with a utility score. `trajectory` has its own column, because hiding how people look cannot stop it.
 
 **Intervals:** 95% bootstrap over people. Crops of one person are not independent, so resampling crops would make the interval too narrow.
 

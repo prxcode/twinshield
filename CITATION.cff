@@ -4,7 +4,7 @@ title: twinshield
 type: software
 authors:
   - alias: prxcode
-version: 0.1.0
+version: 0.2.0
 date-released: "2026-12-26"
 license: AGPL-3.0-or-later
 repository-code: https://github.com/prxcode/twinshield
