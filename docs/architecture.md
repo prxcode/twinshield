@@ -63,7 +63,9 @@ class Gray(BoxRedactor):
 
 Add `"twinshield.anonymizers.gray"` to `MODULES` in `core/registry.py`. Copy `configs/fixture_blur.yaml`, change both names to `gray`, and run it.
 
-For a new Re-ID attack, subclass `ReidProbe` in `probes/reid.py` and write `embed(crop)`, which returns a vector of length 1.
+For a new Re-ID attack, subclass `ReidProbe` in `probes/reid.py` and write `embed(crops)`. It gets a list of up to `batch_size` crops and returns one row per crop, each scaled to length 1. `probes/osnet.py` is a short example.
+
+If your component needs model weights, add a `Weights` entry with the download link and SHA-256 hash, and open it with `load_onnx`. Do not commit the file.
 
 ## Metrics
 
@@ -78,5 +80,7 @@ leakage = (map_anon - map_chance) / (map_raw - map_chance)
 It can go a bit below 0 or above 1. If the attack does not beat chance on the original video, leakage is marked `failed`, because a broken attack would make everything look private.
 
 **Intervals:** 95% bootstrap over people. Crops of one person are not independent, so resampling crops would make the interval too narrow.
+
+**Detection utility:** average precision at IoU 0.5 of a YOLOX-tiny person detector against the true boxes. `detection.relative` is the score on anonymized video divided by the score on the original.
 
 **Motion utility:** moving pixels are found by comparing each frame with the median background, then compared with the true boxes. `motion.relative` is the score on anonymized video divided by the score on the original.

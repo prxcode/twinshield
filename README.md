@@ -11,23 +11,36 @@ Every run also writes an audit log of which frames were read and changed.
 
 ## Status
 
-This is early work towards v0.1.
+v0.1 is the baseline. It works from start to end on a fake dataset and on real WILDTRACK frames. Stronger attacks, synthetic people, a simulator and an audit UI are planned in [docs/roadmap.md](docs/roadmap.md).
 
-| Part | State |
-|---|---|
-| Blur, pixelate and solid fill | works |
-| Clothing colour Re-ID attack | works |
-| Motion based utility score | works |
-| Audit log and report | works |
-| WILDTRACK loader | written, only tested on made-up files in the same layout |
-| Neural Re-ID attack and person detector | not started, needed for v0.1 |
-| Stronger attacks, diffusion, simulator, audit UI | planned, see [docs/roadmap.md](docs/roadmap.md) |
+| Type | Name in config | What it is |
+|---|---|---|
+| anonymizer | `blur`, `pixelate`, `solid`, `none` | `none` changes nothing and is used as a check |
+| probe | `color_reid` | compares clothing colours |
+| probe | `osnet` | OSNet x0.25, a neural network trained for re-identification |
+| utility | `motion` | finds moving people without a neural network |
+| utility | `detection` | YOLOX-tiny person detector |
 
-The colour attack is a simple baseline. A low score against it does not mean a video is safe.
+## First results
+
+20 WILDTRACK frames from 7 cameras, 70 people. Brackets show the 95% interval over people.
+
+| Method | OSNet leakage | Colour leakage | Detection, relative to original |
+|---|---|---|---|
+| none | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 1.00 |
+| blur | 0.05 (0.01 to 0.09) | 0.43 (0.11 to 0.71) | 0.02 |
+| pixelate | 0.02 (-0.01 to 0.05) | 0.72 (0.41 to 1.02) | 0.15 |
+| solid | 0.00 (-0.02 to 0.03) | 0.26 (-0.08 to 0.85) | 0.00 |
+
+- On the original video OSNet reaches 0.265 mAP and random guessing gives 0.038. The colour attack only reaches 0.057, so it is weak here and its intervals are wide.
+- Blur and pixelate stop this OSNet almost completely, but it has never seen blurred people. An attacker trained on them may do much better, which is what v0.2 will test.
+- All three methods also make people nearly impossible to detect, so the video loses most of its use. Making synthetic people instead is the plan for v0.3.
+
+This is a small sample from one place. To get the same numbers, download the frames as shown in [Using WILDTRACK](#using-wildtrack) and run the four `configs/wildtrack_subset_*.yaml` files.
 
 ## Quick start
 
-You need Python 3.11 or newer. No GPU and no dataset download is needed.
+You need Python 3.11 or newer. No GPU is needed, and this part needs no dataset.
 
 ```
 git clone https://github.com/prxcode/twinshield.git
@@ -69,18 +82,28 @@ runs/<run_id>/
 
 ## Using WILDTRACK
 
-Get the dataset from the [EPFL page](https://www.epfl.ch/labs/cvlab/data/data-wildtrack/) and unzip it to `data/Wildtrack_dataset`, so that it has `Image_subsets` and `annotations_positions` inside. Then:
+The neural attack and the detector need one more package. The two model files (21 MB) are downloaded on first use to `~/.cache/twinshield`. Set `TWINSHIELD_WEIGHTS` to use another folder.
 
 ```
-twinshield check configs/wildtrack_blur.yaml
-twinshield run configs/wildtrack_blur.yaml
+pip install -e ".[models]"
 ```
 
-This repo does not include any dataset. Follow the terms of the dataset you use.
+To try it on real video, get 20 frames from all 7 cameras (about 340 MB):
+
+```
+python scripts/wildtrack_subset.py data/Wildtrack_subset
+twinshield run configs/wildtrack_subset_blur.yaml
+```
+
+For the full dataset, unzip it from the [EPFL page](https://www.epfl.ch/labs/cvlab/data/data-wildtrack/) to `data/Wildtrack_dataset` and use `configs/wildtrack_blur.yaml`.
+
+This repo does not include any dataset. Follow the terms of the dataset you use, and do not publish its frames without permission.
 
 ## Limits
 
-- People are hidden using the true boxes from the dataset. A real system would also miss some people.
+- A low score only means these two attacks failed. It does not prove that a video is safe.
+- People are hidden using the boxes from the dataset. WILDTRACK only labels people inside a marked area, so people further away stay visible and are not counted as leaks.
+- The attacks are not trained on anonymized video. That comes in v0.2.
 - The splits are by time, so the same person can be in train and test. This does not affect v0.1 because nothing is trained.
 - The audit log shows accidental or careless edits. Someone who can rewrite both the log and `results.json` can still fake it.
 - The scores are technical measurements. They do not show that a system follows GDPR, UAE PDPL or any other law.
@@ -96,3 +119,5 @@ Copyright (C) 2026 prxcode
 twinshield is licensed under the [GNU AGPL v3 or later](LICENSE). You can use, change and share it. If you share a changed version, or let people use one over a network, you must keep the copyright notice and give those users your source code under the same license.
 
 If you use it in research, please cite it using [CITATION.cff](CITATION.cff).
+
+Model files are not part of this repo and have their own licenses: [OSNet](https://github.com/KaiyangZhou/deep-person-reid) is MIT and [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) is Apache 2.0.

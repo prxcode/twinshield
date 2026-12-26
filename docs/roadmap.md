@@ -5,14 +5,16 @@ Each release has to pass its checks before work on the next one starts.
 ## v0.1 Baseline
 
 - [x] fake dataset, redactions, colour attack, motion score, audit log, report
-- [ ] test the WILDTRACK loader on the real files
-- [ ] neural Re-ID attack with OSNet
-- [ ] person detection as a utility score
+- [x] test the WILDTRACK loader on the real files
+- [x] neural Re-ID attack with OSNet
+- [x] person detection as a utility score
 
-Release when a no-op anonymizer gives leakage of 1, the neural attack clearly beats chance on real raw video, and the same config gives the same numbers twice.
+Released after these checks passed: a no-op anonymizer gives leakage of 1, the neural attack clearly beats chance on real raw video, and the same config gives the same numbers twice.
 
 ## v0.2 Stronger attacks
 
+- [ ] bigger Re-ID model as a second neural attacker
+- [ ] redaction with detected boxes, so missed people count as leaks
 - [ ] attackers trained on anonymized output
 - [ ] joining tracks across cameras by time and place
 - [ ] vision language model that guesses clothing and carried items
