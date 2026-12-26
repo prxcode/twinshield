@@ -9,7 +9,8 @@ from twinshield.core.registry import register
 from twinshield.core.types import Clip, PersonBox
 from twinshield.sources.common import FrameRecord, make_clips, pick_cameras, split_frames
 
-FPS = 2.0
+# frame numbers count at 10 fps, labels are on every fifth frame
+FPS = 10.0
 
 
 @register("source", "wildtrack")
@@ -24,8 +25,8 @@ class WildtrackSource(VideoSource):
         folders = sorted(p.name for p in (cfg.root / "Image_subsets").iterdir() if p.is_dir())
         self._cameras = pick_cameras(cfg.cameras, folders)
         self.frames = [
-            (int(f.stem), i / FPS, f.stem, json.loads(f.read_text(encoding="utf-8")))
-            for i, f in enumerate(files)
+            (int(f.stem), int(f.stem) / FPS, f.stem, json.loads(f.read_text(encoding="utf-8")))
+            for f in files
         ]
 
     @property
