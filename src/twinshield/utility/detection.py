@@ -6,7 +6,6 @@ from pydantic import Field
 
 from twinshield.core.config import StrictModel, UtilityConfig
 from twinshield.core.interfaces import UtilityEvaluator, VideoSource
-from twinshield.core.registry import register
 from twinshield.core.types import Metric
 from twinshield.core.weights import Weights, load_onnx
 
@@ -84,13 +83,14 @@ class DetectionParams(StrictModel):
     nms_iou: float = Field(default=0.5, gt=0, le=1)
 
 
-@register("utility", "detection")
 class Detection(UtilityEvaluator):
     """Average precision of a YOLOX-tiny person detector at IoU 0.5."""
 
+    Params: type[DetectionParams] = DetectionParams
+
     def __init__(self, cfg: UtilityConfig, seed: int) -> None:
         super().__init__(cfg, seed)
-        self.params = DetectionParams(**cfg.params)
+        self.params = self.Params(**cfg.params)
         self.session = load_onnx(YOLOX)
         self.input = self.session.get_inputs()[0].name
         self.size = self.session.get_inputs()[0].shape[2]
@@ -121,12 +121,19 @@ class Detection(UtilityEvaluator):
         return average_precision(found, truth), len(truth)
 
     def evaluate(self, raw: VideoSource, anon: VideoSource) -> list[Metric]:
-        raw_ap, n = self.score(raw)
-        anon_ap, _ = self.score(anon)
-        if raw_ap == 0:
+        return self.report("detection", "ap50", raw, anon)
+
+    def report(self, name: str, unit: str, raw: VideoSource, anon: VideoSource) -> list[Metric]:
+        raw_score, n = self.score(raw)
+        anon_score, _ = self.score(anon)
+        if raw_score == 0:
             raise ValueError("the detector finds nobody on raw video")
-        values = {"ap50_raw": raw_ap, "ap50_anon": anon_ap, "relative": anon_ap / raw_ap}
+        values = {
+            f"{unit}_raw": raw_score,
+            f"{unit}_anon": anon_score,
+            "relative": anon_score / raw_score,
+        }
         return [
-            Metric(name=f"detection.{k}", status="ok", value=v, n=n, higher_is_better=True)
+            Metric(name=f"{name}.{k}", status="ok", value=v, n=n, higher_is_better=True)
             for k, v in values.items()
         ]

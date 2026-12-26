@@ -1,0 +1,9 @@
+name: tracking_solid
+source:
+  name: wildtrack
+  root: data/Wildtrack_dense
+  split: test
+anonymizer:
+  name: solid
+utility:
+  - name: tracking

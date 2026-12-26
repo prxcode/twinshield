@@ -1,0 +1,9 @@
+name: tracking_pixelate
+source:
+  name: wildtrack
+  root: data/Wildtrack_dense
+  split: test
+anonymizer:
+  name: pixelate
+utility:
+  - name: tracking

@@ -20,9 +20,11 @@ def run(cfg: RunConfig) -> Path:
     # build everything first so a typo in the config fails before any work is done
     raw = open_source(cfg.source)
     anonymizer = lookup("anonymizer", cfg.anonymizer.name)(cfg.anonymizer, cfg.seed)
-    for probe in cfg.probes:
-        if probe.attacker != "frozen":
-            raise ValueError(f"{probe.name}: only the frozen attacker works in v0.1")
+    if any(p.attacker == "white_box" for p in cfg.probes):
+        raise ValueError("the white_box attacker is not available yet")
+    trained = any(p.attacker == "adaptive" for p in cfg.probes)
+    if trained and cfg.source.split != "test":
+        raise ValueError("trained attackers need split: test, so training video stays separate")
     evaluators = [(c, lookup("probe", c.name)(c, cfg.seed)) for c in cfg.probes]
     evaluators += [(c, lookup("utility", c.name)(c, cfg.seed)) for c in cfg.utility]
 
@@ -35,21 +37,30 @@ def run(cfg: RunConfig) -> Path:
         audit.log(AuditEvent(run_id=run_id, kind=kind, **fields))
 
     log("run_start", details={"config": cfg.fingerprint()})
-    writer = ClipWriter(run_dir / "anon")
-    for camera in raw.cameras:
-        if cfg.anonymizer.scope != "session":
-            anonymizer.reset()
-        for clip in raw.clips(camera):
-            where = {"camera_id": camera, "frame_ids": tuple(clip.frame_ids)}
-            log("raw_read", **where)
-            writer.add(anonymizer.anonymize(clip))
-            log("anonymize", **where, details={"method": cfg.anonymizer.name})
-    writer.close()
 
-    anon = SavedSource(SourceConfig(name="saved", root=run_dir / "anon", split="all"))
+    def hide_people(source: VideoSource, out: Path) -> VideoSource:
+        writer = ClipWriter(out)
+        for camera in source.cameras:
+            if cfg.anonymizer.scope != "session":
+                anonymizer.reset()
+            for clip in source.clips(camera):
+                where = {"camera_id": camera, "frame_ids": tuple(clip.frame_ids)}
+                log("raw_read", **where)
+                writer.add(anonymizer.anonymize(clip))
+                log("anonymize", **where, details={"method": cfg.anonymizer.name})
+        writer.close()
+        return SavedSource(SourceConfig(name="saved", root=out, split="all"))
+
+    anon = hide_people(raw, run_dir / "anon")
+    if trained:
+        raw_train = open_source(cfg.source.model_copy(update={"split": "train"}))
+        anon_train = hide_people(raw_train, run_dir / "anon_train")
+
     metrics: list[Metric] = []
     for part, evaluator in evaluators:
         try:
+            if part in cfg.probes and part.attacker == "adaptive":
+                evaluator.fit(raw_train, anon_train)
             found = evaluator.evaluate(raw, anon)
         except Exception as error:
             note = f"{type(error).__name__}: {error}"

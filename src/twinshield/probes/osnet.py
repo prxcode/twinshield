@@ -4,7 +4,6 @@ import numpy as np
 from PIL import Image
 
 from twinshield.core.config import ProbeConfig
-from twinshield.core.registry import register
 from twinshield.core.weights import Weights, load_onnx
 from twinshield.probes.reid import ReidProbe
 
@@ -18,7 +17,6 @@ MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
-@register("probe", "osnet")
 class OsnetProbe(ReidProbe):
     """Neural attacker: OSNet x0.25 trained for person re-identification on MSMT17."""
 

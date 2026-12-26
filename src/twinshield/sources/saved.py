@@ -8,7 +8,6 @@ from PIL import Image
 
 from twinshield.core.config import SourceConfig
 from twinshield.core.interfaces import VideoSource
-from twinshield.core.registry import register
 from twinshield.core.types import Clip, PersonBox
 from twinshield.sources.common import FrameRecord, make_clips, pick_cameras, split_frames
 
@@ -50,7 +49,6 @@ class ClipWriter:
         (self.root / "labels.json").write_text(json.dumps(self.people), encoding="utf-8")
 
 
-@register("source", "saved")
 class SavedSource(VideoSource):
     def __init__(self, cfg: SourceConfig) -> None:
         super().__init__(cfg)

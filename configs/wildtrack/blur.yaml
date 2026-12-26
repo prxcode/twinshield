@@ -1,8 +1,8 @@
-name: wildtrack_subset_blur
+name: wildtrack_blur
 source:
   name: wildtrack
   root: data/Wildtrack_subset
-  split: all
+  split: test
 anonymizer:
   name: blur
 probes:

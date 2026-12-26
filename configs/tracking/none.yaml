@@ -1,0 +1,9 @@
+name: tracking_none
+source:
+  name: wildtrack
+  root: data/Wildtrack_dense
+  split: test
+anonymizer:
+  name: none
+utility:
+  - name: tracking

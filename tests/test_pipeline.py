@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,7 +9,8 @@ from twinshield.cli import main
 from twinshield.core.config import AnonymizerConfig, RunConfig, SourceConfig
 from twinshield.core.registry import lookup
 from twinshield.core.runner import open_source, run
-from twinshield.probes.reid import Crops, chance_ap, rank
+from twinshield.probes.reid import Crops, rank
+from twinshield.report.pareto import Point, best_points
 from twinshield.sources.fixture import make_fixture
 
 
@@ -41,7 +43,7 @@ def test_no_op_leaks_everything(data, tmp_path):
     assert found["color_reid.leakage"]["value"] == pytest.approx(1.0, abs=0.01)
     assert found["motion.relative"]["value"] == pytest.approx(1.0, abs=1e-9)
     # the attacker has to work on raw video or the other numbers mean nothing
-    assert found["color_reid.map_raw"]["ci_low"] > 3 * found["color_reid.map_chance"]["value"]
+    assert found["color_reid.map_raw"]["ci_low"] > 3 * found["color_reid.map_chance_raw"]["value"]
 
 
 def test_solid_hides_more_than_blur(data, tmp_path):
@@ -122,15 +124,6 @@ def test_splits_do_not_share_frames(data):
     assert sum(map(len, parts)) == len(set.union(*parts)) == 40
 
 
-def test_chance_formula_matches_random_ranking():
-    rng = np.random.default_rng(0)
-    scores = []
-    for _ in range(20000):
-        places = np.sort(rng.permutation(20)[:4]) + 1
-        scores.append(np.mean(np.arange(1, 5) / places))
-    assert chance_ap(4, 20) == pytest.approx(np.mean(scores), abs=0.005)
-
-
 def test_equal_scores_rank_at_chance():
     people = np.repeat(np.arange(10), 40)
     crops = Crops(np.ones((400, 4)), people, np.tile(["a", "b"], 200))
@@ -167,3 +160,46 @@ def test_report_shows_missing_as_not_run(data, tmp_path, capsys):
     assert main(["report", str(tmp_path)]) == 0
     text = capsys.readouterr().out
     assert "color_reid.leakage" in text and "not_run" in text
+
+
+def test_pareto_uses_the_strongest_attack(data, tmp_path, capsys):
+    for method in ("none", "blur", "solid"):
+        run(make_config(data, tmp_path, method))
+    assert main(["pareto", str(tmp_path), "--utility", "motion.relative"]) == 0
+    rows = [r for r in capsys.readouterr().out.splitlines() if "-2" in r and "| yes |" in r]
+    assert any("none-" in r for r in rows) and any("solid-" in r for r in rows)
+
+
+def test_pareto_leaves_out_failed_runs(data, tmp_path, capsys):
+    run(make_config(data, tmp_path, "blur"))
+    cfg = make_config(data, tmp_path, "solid")
+    one = SourceConfig(name="saved", root=data, cameras=("cam1",))
+    run(cfg.model_copy(update={"source": one}))
+    assert main(["pareto", str(tmp_path), "--utility", "motion.relative"]) == 0
+    assert "- solid-" in capsys.readouterr().out
+
+
+def test_best_points():
+    good, worse, other = (
+        Point("a", 0.1, "x", 0.5),
+        Point("b", 0.2, "x", 0.5),
+        Point("c", 0.9, "x", 1),
+    )
+    assert best_points([good, worse, other]) == {good, other}
+
+
+def test_every_config_can_be_loaded():
+    configs = list(Path("configs").glob("*/*.yaml"))
+    assert configs
+    for path in configs:
+        RunConfig.from_yaml(path)
+
+
+@pytest.mark.parametrize(("size", "overlap"), [(1, 0), (5, 0), (7, 3), (16, 15), (100, 0)])
+def test_every_clip_has_the_right_images(data, size, overlap):
+    whole = next(
+        open_source(SourceConfig(name="saved", root=data, split="all", clip_len=40)).clips("cam1")
+    )
+    cfg = SourceConfig(name="saved", root=data, split="all", clip_len=size, clip_overlap=overlap)
+    for clip in open_source(cfg).clips("cam1"):
+        assert np.array_equal(clip.images, whole.images[clip.frame_ids])

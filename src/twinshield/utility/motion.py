@@ -6,7 +6,6 @@ from pydantic import Field
 from twinshield.core.config import StrictModel, UtilityConfig
 from twinshield.core.crops import box_slice
 from twinshield.core.interfaces import UtilityEvaluator, VideoSource
-from twinshield.core.registry import register
 from twinshield.core.types import Metric
 
 
@@ -15,7 +14,6 @@ class MotionParams(StrictModel):
     background_frames: int = Field(default=25, ge=3)
 
 
-@register("utility", "motion")
 class Motion(UtilityEvaluator):
     """Finds moving people by background subtraction and compares them with the true boxes."""
 

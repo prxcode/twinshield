@@ -3,6 +3,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 
+import numpy as np
+
 from twinshield.core.config import (
     AnonymizerConfig,
     ProbeConfig,
@@ -25,6 +27,10 @@ class VideoSource(ABC):
     @abstractmethod
     def clips(self, camera_id: str) -> Iterator[Clip]:
         """Yield clips in time order. Must give the same clips every time it is called."""
+
+    def to_ground(self, camera_id: str, point: np.ndarray) -> np.ndarray | None:
+        """Turn an image point on the floor into metres. None if the cameras are not calibrated."""
+        return None
 
 
 class Anonymizer(ABC):

@@ -11,8 +11,11 @@ HEIGHT, WIDTH = 160, 240
 BOX_H, BOX_W = 48, 18
 
 
-def make_fixture(root: Path, people: int = 8, cameras: int = 3, frames: int = 40, seed: int = 0):
-    """Draw fake people walking in several cameras. Each person keeps the same clothes."""
+def make_fixture(root: Path, people: int = 16, cameras: int = 3, frames: int = 40, seed: int = 0):
+    """Draw fake people walking in several cameras. Each person keeps the same clothes.
+
+    The second half of the people replaces the first half when the test part starts.
+    """
     rng = np.random.default_rng(seed)
     clothes = rng.integers(30, 226, (people, 2, 3))
     writer = ClipWriter(root)
@@ -27,7 +30,8 @@ def make_fixture(root: Path, people: int = 8, cameras: int = 3, frames: int = 40
             image = background.astype(float)
             boxes = []
             # draw far people first so near ones cover them
-            for p in np.argsort(y):
+            here = [p for p in np.argsort(y) if (p >= people // 2) == (t >= frames * 7 // 10)]
+            for p in here:
                 # walk back and forth between the two walls
                 left = int(abs((x[p] + speed[p] * t) % (2 * (WIDTH - BOX_W)) - (WIDTH - BOX_W)))
                 top = int(y[p])

@@ -1,10 +1,10 @@
-name: wildtrack_subset_none
+name: wildtrack_solid
 source:
   name: wildtrack
   root: data/Wildtrack_subset
-  split: all
+  split: test
 anonymizer:
-  name: none
+  name: solid
 probes:
   - name: color_reid
   - name: osnet

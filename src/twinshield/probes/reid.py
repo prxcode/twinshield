@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -10,7 +11,6 @@ from pydantic import Field
 from twinshield.core.config import ProbeConfig, StrictModel
 from twinshield.core.crops import box_slice
 from twinshield.core.interfaces import LeakageProbe, VideoSource
-from twinshield.core.registry import register
 from twinshield.core.types import Metric
 
 
@@ -31,33 +31,50 @@ class Ranking:
     people: np.ndarray
 
 
-def chance_ap(relevant: int, total: int) -> float:
-    """Expected average precision of a random ranking."""
-    harmonic = float(np.sum(1 / np.arange(1, total + 1)))
-    if total == 1:
-        return 1.0
-    return (harmonic + (relevant - 1) / (total - 1) * (total - harmonic)) / total
+def average_precision(hits: np.ndarray) -> np.ndarray:
+    """One value per row. Each row needs at least one hit."""
+    places = np.arange(1, hits.shape[1] + 1)
+    return (np.cumsum(hits, axis=1) * hits / places).sum(axis=1) / hits.sum(axis=1)
 
 
 def rank(query: Crops, gallery: Crops, seed: int) -> Ranking:
-    """Search each query in the crops of all other cameras."""
+    """Search each query in the crops of all other cameras.
+
+    Chance is the score of the same search done with crops of other people from the same camera.
+    """
     rng = np.random.default_rng(seed)
-    out: list[tuple[float, float, float, int]] = []
-    for feature, person, camera in zip(query.features, query.people, query.cameras, strict=True):
+    parts = []
+    for camera in np.unique(query.cameras):
+        here = query.cameras == camera
         other = gallery.cameras != camera
-        match = gallery.people[other] == person
-        if not match.any():
-            continue
+        people, gallery_people = query.people[here], gallery.people[other]
         # rounding and random order stop ties from following the storage order
-        scores = np.round(gallery.features[other] @ feature, 6)
-        hits = match[np.lexsort((rng.random(len(scores)), -scores))]
-        places = np.flatnonzero(hits) + 1
-        ap = float(np.mean(np.arange(1, len(places) + 1) / places))
-        out.append((ap, float(hits[0]), chance_ap(len(places), len(hits)), person))
-    if not out:
+        scores = np.round(query.features[here] @ gallery.features[other].T, 6)
+        found = gallery_people[np.lexsort((rng.random(scores.shape), -scores))]
+        ids, owner = np.unique(people, return_inverse=True)
+        if len(ids) < 2:
+            continue
+        for i in np.flatnonzero(np.isin(ids, gallery_people)):
+            hits = found == ids[i]
+            ap = average_precision(hits)
+            mine = owner == i
+            # every other person counts the same, no matter how many crops they have
+            per_person = np.bincount(owner, ap) / np.bincount(owner)
+            chance = np.full(mine.sum(), np.delete(per_person, i).mean())
+            parts.append((ap[mine], hits[mine, 0].astype(float), chance, people[mine]))
+    if not parts:
         raise ValueError("no person is seen in two cameras, cannot measure linkage")
-    ap, rank1, chance, people = map(np.array, zip(*out, strict=True))
-    return Ranking(ap, rank1, chance, people)
+    return Ranking(*map(np.concatenate, zip(*parts, strict=True)))
+
+
+def labelled_crops(source: VideoSource, min_height: int) -> Iterator[tuple[np.ndarray, int, str]]:
+    for camera in source.cameras:
+        for clip in source.clips(camera):
+            for image, boxes in zip(clip.images, clip.boxes, strict=True):
+                for box in boxes:
+                    crop = image[box_slice(box, *image.shape[:2])]
+                    if box.person_id is not None and crop.size and len(crop) >= min_height:
+                        yield crop, box.person_id, camera
 
 
 class ReidParams(StrictModel):
@@ -69,10 +86,11 @@ class ReidProbe(LeakageProbe):
     """Cross-camera search. A subclass only has to turn crops into unit vectors."""
 
     batch_size = 16
+    Params: type[ReidParams] = ReidParams
 
     def __init__(self, cfg: ProbeConfig, seed: int) -> None:
         super().__init__(cfg, seed)
-        self.params = ReidParams(**cfg.params)
+        self.params = self.Params(**cfg.params)
 
     @abstractmethod
     def embed(self, crops: list[np.ndarray]) -> np.ndarray:
@@ -80,21 +98,13 @@ class ReidProbe(LeakageProbe):
 
     def collect(self, source: VideoSource) -> Crops:
         features, people, cameras, waiting = [], [], [], []
-        for camera in source.cameras:
-            for clip in source.clips(camera):
-                for image, boxes in zip(clip.images, clip.boxes, strict=True):
-                    for box in boxes:
-                        crop = image[box_slice(box, *image.shape[:2])]
-                        if box.person_id is None or not crop.size:
-                            continue
-                        if crop.shape[0] < self.params.min_height:
-                            continue
-                        waiting.append(crop)
-                        people.append(box.person_id)
-                        cameras.append(camera)
-                        if len(waiting) == self.batch_size:
-                            features.append(self.embed(waiting))
-                            waiting = []
+        for crop, person, camera in labelled_crops(source, self.params.min_height):
+            waiting.append(crop)
+            people.append(person)
+            cameras.append(camera)
+            if len(waiting) == self.batch_size:
+                features.append(self.embed(waiting))
+                waiting = []
         if waiting:
             features.append(self.embed(waiting))
         if not features:
@@ -103,59 +113,66 @@ class ReidProbe(LeakageProbe):
 
     def evaluate(self, raw: VideoSource, anon: VideoSource) -> list[Metric]:
         raw_crops, anon_crops = self.collect(raw), self.collect(anon)
-        base = rank(raw_crops, raw_crops, self.seed)
-        attack = rank(anon_crops, raw_crops, self.seed)
-        linked = rank(anon_crops, anon_crops, self.seed)
+        return self.compare(raw_crops, raw_crops, anon_crops)
+
+    def compare(
+        self,
+        reference: Crops,
+        gallery: Crops,
+        query: Crops,
+        extra: dict[str, Ranking] | None = None,
+    ) -> list[Metric]:
+        """reference is raw video seen by an untrained model and sets what leakage 1 means."""
+        base = rank(reference, reference, self.seed)
+        attack = rank(query, gallery, self.seed)
+        linked = rank(query, query, self.seed)
         if not np.array_equal(base.people, attack.people):
             raise ValueError("raw and anonymized video do not have the same people")
 
-        # resample people, not crops, because crops of one person are not independent
-        ids, owner = np.unique(base.people, return_inverse=True)
-        rng = np.random.default_rng(self.seed)
-        draws = rng.multinomial(len(ids), np.full(len(ids), 1 / len(ids)), self.params.bootstrap)
-        counts = np.bincount(owner)
-
-        def boot(values: np.ndarray) -> np.ndarray:
-            return draws @ np.bincount(owner, values) / (draws @ counts)
-
-        def metric(name: str, values: np.ndarray) -> Metric:
-            low, high = np.percentile(boot(values), [2.5, 97.5])
-            return Metric(
-                name=f"{self.cfg.name}.{name}",
-                status="ok",
-                value=float(values.mean()),
-                ci_low=float(low),
-                ci_high=float(high),
-                n=len(ids),
-                higher_is_better=False,
-            )
-
-        raw_map = metric("map_raw", base.ap)
-        chance = float(base.chance.mean())
+        people = len(np.unique(base.people))
+        raw_map = self.metric("map_raw", base, base.ap)
         return [
-            self.leakage(base, attack, boot, chance, raw_map.ci_low, len(ids)),
+            self.leakage(base, attack, raw_map.ci_low, people),
             raw_map,
-            metric("map_anon", attack.ap),
-            metric("map_anon_to_anon", linked.ap),
-            metric("rank1_raw", base.rank1),
-            metric("rank1_anon", attack.rank1),
-            Metric(
-                name=f"{self.cfg.name}.map_chance",
-                status="ok",
-                value=chance,
-                n=len(ids),
-                higher_is_better=False,
-            ),
+            self.metric("map_anon", attack, attack.ap),
+            self.metric("map_anon_to_anon", linked, linked.ap),
+            self.metric("rank1_raw", base, base.rank1),
+            self.metric("rank1_anon", attack, attack.rank1),
+            *(self.metric(name, ranking, ranking.ap) for name, ranking in (extra or {}).items()),
+            self.metric("map_chance_raw", base, base.chance),
+            self.metric("map_chance_anon", attack, attack.chance),
         ]
 
-    def leakage(self, base, attack, boot, chance: float, raw_low: float, n: int) -> Metric:
+    def bootstrap(self, people: np.ndarray, values: np.ndarray) -> np.ndarray:
+        """Resample people, not crops, because crops of one person are not independent."""
+        ids, owner = np.unique(people, return_inverse=True)
+        rng = np.random.default_rng(self.seed)
+        draws = rng.multinomial(len(ids), np.full(len(ids), 1 / len(ids)), self.params.bootstrap)
+        return draws @ np.bincount(owner, values) / (draws @ np.bincount(owner))
+
+    def metric(self, name: str, ranking: Ranking, values: np.ndarray) -> Metric:
+        low, high = np.percentile(self.bootstrap(ranking.people, values), [2.5, 97.5])
+        return Metric(
+            name=f"{self.cfg.name}.{name}",
+            status="ok",
+            value=float(values.mean()),
+            ci_low=float(low),
+            ci_high=float(high),
+            n=len(np.unique(ranking.people)),
+            higher_is_better=False,
+        )
+
+    def leakage(self, base: Ranking, attack: Ranking, raw_low: float, n: int) -> Metric:
         """0 means the attacker is at chance, 1 means as good as on raw video."""
         name = f"{self.cfg.name}.leakage"
+        chance = base.chance.mean()
         if raw_low <= chance:
             note = "attacker does not beat chance on raw video, so leakage has no meaning"
             return Metric(name=name, status="failed", higher_is_better=False, note=note)
-        value = (attack.ap.mean() - chance) / (base.ap.mean() - chance)
-        ratios = boot(attack.ap - attack.chance) / boot(base.ap - base.chance)
+        value = (attack.ap - attack.chance).mean() / (base.ap - base.chance).mean()
+        ratios = self.bootstrap(attack.people, attack.ap - attack.chance) / self.bootstrap(
+            base.people, base.ap - base.chance
+        )
         low, high = np.percentile(ratios, [2.5, 97.5])
         return Metric(
             name=name,
@@ -169,7 +186,6 @@ class ReidProbe(LeakageProbe):
         )
 
 
-@register("probe", "color_reid")
 class ColorReid(ReidProbe):
     """Simple attacker that compares clothing colours in three body parts."""
 

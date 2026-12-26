@@ -8,6 +8,7 @@ from pathlib import Path
 from twinshield.audit.jsonl import verify_run
 from twinshield.core.config import RunConfig
 from twinshield.core.runner import open_source, run
+from twinshield.report.pareto import make_pareto
 from twinshield.report.tables import make_report
 from twinshield.sources.fixture import make_fixture
 
@@ -53,7 +54,14 @@ def cmd_run(args) -> int:
 
 
 def cmd_report(args) -> int:
-    text = make_report(args.runs)
+    return write(make_report(args.runs), args)
+
+
+def cmd_pareto(args) -> int:
+    return write(make_pareto(args.runs, args.utility), args)
+
+
+def write(text: str, args) -> int:
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     else:
@@ -87,6 +95,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("runs", type=Path)
     p.add_argument("--out", type=Path)
     p.set_defaults(func=cmd_report)
+
+    p = commands.add_parser("pareto", help="compare leakage against utility")
+    p.add_argument("runs", type=Path)
+    p.add_argument("--utility", default="detection.relative")
+    p.add_argument("--out", type=Path)
+    p.set_defaults(func=cmd_pareto)
 
     p = commands.add_parser("verify", help="check the audit log of a run")
     p.add_argument("run", type=Path)

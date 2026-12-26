@@ -1,8 +1,8 @@
-name: wildtrack_subset_pixelate
+name: wildtrack_pixelate
 source:
   name: wildtrack
   root: data/Wildtrack_subset
-  split: all
+  split: test
 anonymizer:
   name: pixelate
 probes:

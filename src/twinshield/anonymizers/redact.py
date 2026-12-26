@@ -10,7 +10,6 @@ from pydantic import Field
 from twinshield.core.config import AnonymizerConfig, StrictModel
 from twinshield.core.crops import box_slice
 from twinshield.core.interfaces import Anonymizer
-from twinshield.core.registry import register
 from twinshield.core.types import Clip
 
 
@@ -39,7 +38,6 @@ class BoxRedactor(Anonymizer):
         return replace(clip, images=images)
 
 
-@register("anonymizer", "none")
 class NoOp(Anonymizer):
     """Changes nothing. Used to check that leakage comes out as 1."""
 
@@ -51,7 +49,6 @@ class SolidParams(RedactParams):
     color: tuple[int, int, int] = (0, 0, 0)
 
 
-@register("anonymizer", "solid")
 class Solid(BoxRedactor):
     Params = SolidParams
 
@@ -64,7 +61,6 @@ class BlurParams(RedactParams):
     strength: float = Field(default=0.25, gt=0)
 
 
-@register("anonymizer", "blur")
 class Blur(BoxRedactor):
     Params = BlurParams
 
@@ -78,7 +74,6 @@ class PixelateParams(RedactParams):
     blocks: int = Field(default=4, ge=1)
 
 
-@register("anonymizer", "pixelate")
 class Pixelate(BoxRedactor):
     Params = PixelateParams
 

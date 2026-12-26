@@ -105,7 +105,9 @@ def save(info: zipfile.ZipInfo, out: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--frames", type=int, default=20, help="frames from the test part")
+    parser.add_argument("--frames", type=int, default=20, help="how many frames")
+    parser.add_argument("--part", choices=["train", "test"], default="test")
+    parser.add_argument("--dense", action="store_true", help="take frames in a row, for tracking")
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
 
@@ -114,9 +116,15 @@ def main() -> None:
         (f for f in files if PurePosixPath(f.filename).match("annotations_positions/*.json")),
         key=lambda f: f.filename,
     )
-    test = labels[len(labels) * 7 // 10 :]
-    chosen = test[:: max(1, len(test) // args.frames)][: args.frames]
+    # same parts as WildtrackSource: first 60% is train, last 30% is test
+    a, b = len(labels) * 6 // 10, len(labels) * 7 // 10
+    part = labels[:a] if args.part == "train" else labels[b:]
+    step = 1 if args.dense else max(1, len(part) // args.frames)
+    chosen = part[::step][: args.frames]
     print(f"{len(labels)} labelled frames in the zip, taking {len(chosen)}", flush=True)
+    for f in files:
+        if "calibrations/" in f.filename and f.filename.endswith(".xml"):
+            save(f, args.out / f.filename.split("/", 1)[1])
     folder = args.out / "Image_subsets"
     # every second frame first, so a stopped download is still spread over time
     for label in chosen[::2] + chosen[1::2]:

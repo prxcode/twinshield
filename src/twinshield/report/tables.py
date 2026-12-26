@@ -17,14 +17,19 @@ def show(metric: Metric | None) -> str:
     return text
 
 
-def make_report(runs_dir: Path) -> str:
-    """One row per run. Numbers come only from results.json files."""
+def load_runs(runs_dir: Path) -> list[tuple[dict, dict[str, Metric]]]:
     runs = []
     for path in sorted(runs_dir.glob("*/results.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         runs.append((data, {m["name"]: Metric(**m) for m in data["metrics"]}))
     if not runs:
         raise FileNotFoundError(f"no results.json found in {runs_dir}")
+    return runs
+
+
+def make_report(runs_dir: Path) -> str:
+    """One row per run. Numbers come only from results.json files."""
+    runs = load_runs(runs_dir)
     names = list(dict.fromkeys(name for _, metrics in runs for name in metrics))
     lines = [
         "| run | " + " | ".join(names) + " |",

@@ -1,0 +1,9 @@
+name: tracking_blur
+source:
+  name: wildtrack
+  root: data/Wildtrack_dense
+  split: test
+anonymizer:
+  name: blur
+utility:
+  - name: tracking
