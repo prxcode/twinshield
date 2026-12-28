@@ -9,6 +9,16 @@ Blurring a person can look safe but still let someone follow them from camera to
 
 Every run also writes an audit log of which frames were read and changed.
 
+**Main result so far:** blur and pixelate look safe until the attacker trains on them. Solid fill hides how people look, but then a detector finds nobody. None of the three hides where people walk.
+
+| | Original | Blur | Pixelate | Solid |
+|---|---|---|---|---|
+| Example | ![original](docs/images/none.png) | ![blur](docs/images/blur.png) | ![pixelate](docs/images/pixelate.png) | ![solid](docs/images/solid.png) |
+| Leakage, trained attacker | 1.23 | 0.46 | 0.77 | 0.00 |
+| People still detected, compared to original | 100% | 2% | 15% | 0% |
+
+The images are from the fake dataset. The scores are from 20 real WILDTRACK frames, see [Results](#results).
+
 ## What it can do
 
 | Type | Name in config | What it is |
