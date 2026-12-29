@@ -13,7 +13,7 @@ pip install -e ".[dev,models]"
 pytest
 ```
 
-The tests make their own data, so you do not need a GPU or a dataset.
+The tests make their own data, so you do not need a GPU or a dataset. Tests that need PyTorch or diffusers are skipped if they are not installed.
 
 ## Making a change
 

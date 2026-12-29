@@ -24,11 +24,12 @@ Released after these checks passed: a no-op anonymizer gives leakage of 1 for th
 
 ## v0.3 Synthetic people
 
-- [ ] redaction with detected boxes, so missed people count as leaks
-- [ ] replace people with generated ones that keep the pose
-- [ ] compare keeping a fake identity for a frame, a track or a session
+- [x] redaction with detected boxes, so missed people count as leaks
+- [x] replace people with generated ones that keep the pose
+- [x] compare keeping a fake identity for a frame, a track or a session
+- [x] test if one run leaks less than another on the same people
 
-Release when it leaks less than pixelation at the same or better detection score. If it does not, the negative result is published.
+Released after these checks passed: the trained OSNet attack gets less from synthetic people than from pixelate on the same people (difference -0.54, interval -0.69 to -0.39), and the detection score is higher (1.01 against 0.17). For the VLM attack the difference is too small to be sure. Position still leaks as much as before.
 
 ## v1.0 Simulator and audit UI
 

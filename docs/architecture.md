@@ -36,14 +36,35 @@ They are in `core/interfaces.py`.
 | Class | You write | Rule |
 |---|---|---|
 | `VideoSource` | `cameras`, `clips(camera_id)` | time order, same clips on every call |
-| `Anonymizer` | `anonymize(clip)` | same shape and frame ids, do not edit the input |
+| `Anonymizer` | `anonymize(clip)`, and `prepare(source)` or `close()` if needed | same shape and frame ids, do not edit the input |
 | `LeakageProbe` | `evaluate(raw, anon)`, and `fit(raw, anon)` if it trains | return a list of `Metric` |
 | `UtilityEvaluator` | `evaluate(raw, anon)` | return a list of `Metric` |
 | `AuditLogger` | `log(event)`, `verify()` | append only, no person ids |
 
-An anonymizer works on a clip and not on a single frame, so methods that need several frames fit in too. Set `clip_len` and `clip_overlap` in the source config.
+An anonymizer works on a clip and not on a single frame, so methods that need several frames fit in too. Set `clip_len` and `clip_overlap` in the source config. `prepare` gets the whole video before the first `anonymize`, and `close` is the place to free a model.
 
 A `Metric` can only hold a value when its status is `ok`. If a probe crashes, the run saves it as `failed` with the error text and goes on.
+
+## How synthetic people are made
+
+`anonymizers/synthetic.py` does this for every frame:
+
+1. `core/people.py` finds people with YOLOX-m on the whole image and on six overlapping parts of it. No dataset labels are used. The boxes are cached in the weights folder.
+2. Every found person is replaced by the empty background of that camera. The background is the median of all frames, using only pixels where nobody was found. It is made a bit brighter or darker to fit the frame.
+3. RTMPose finds the joints of each person in the original frame.
+4. Stable Diffusion 1.5 inpainting with a pose ControlNet draws a new person on the empty background. Clothes and hair are picked at random.
+
+The generator only gets the empty background and the joints, never pixels of the real person. `test_generator_never_sees_real_people` checks this. If too few joints are found, the person is only removed.
+
+`scope` in the config decides how long a person keeps the same new look:
+
+| Scope | Same look for |
+|---|---|
+| `frame` | one frame |
+| `track` | one track in one camera |
+| `session` | one person in all cameras |
+
+For `track` and `session`, the dataset tells which boxes belong to the same person. A real system would need its own tracker for this.
 
 ## Example: add an anonymizer
 
@@ -65,7 +86,7 @@ Add `"gray": "twinshield.anonymizers.gray:Gray"` to the anonymizers in `core/reg
 
 For a new Re-ID attack, subclass `ReidProbe` in `probes/reid.py` and write `embed(crops)`. It gets a list of up to `batch_size` crops and returns one row per crop, each scaled to length 1. `probes/osnet.py` is a short example.
 
-If your component needs model weights, add a `Weights` entry with the download link and SHA-256 hash, and open it with `load_onnx`. Do not commit the file.
+If your component needs model weights, add a `Weights` entry with the download link and SHA-256 hash, and open it with `load_onnx`. Do not commit the file. If the download is a zip, set `member` to the file you need from it.
 
 ## Metrics
 
@@ -90,6 +111,10 @@ It can go a bit below 0 or above 1. If the attack does not beat chance on the or
 **Tracking utility:** IDF1 of a simple tracker inside each camera, using boxes from the detector.
 
 **Trade-off:** `twinshield pareto` takes the strongest appearance attack of each run and compares it with a utility score. `trajectory` has its own column, because hiding how people look cannot stop it.
+
+**Comparing two runs:** `twinshield compare` tests the difference in leakage of two runs. Both runs get the same resampled people in each bootstrap draw, so it can see smaller differences than two separate intervals. It reads `per_person.json`. `trajectory` is not included, because it gives one score for all people together.
+
+**Coverage:** `coverage.partly_visible` is the share of labelled people with less than 90% of their box hidden, and `coverage.fully_visible` the share with less than 10%. An anonymizer has to put the areas it changed in `clip.meta["hidden"]`.
 
 **Intervals:** 95% bootstrap over people. Crops of one person are not independent, so resampling crops would make the interval too narrow.
 

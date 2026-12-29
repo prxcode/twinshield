@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.0
+
+Synthetic people. Each person is removed and a generated one is drawn in the same pose. On 20 WILDTRACK frames an attacker trained on this gets 0.07 to 0.11 leakage, compared to 0.64 for pixelate, and a detector finds people as well as on the original video. It does not hide where people walk.
+
+- `synthetic` anonymizer. The generator only gets the empty background and the pose, never pixels of the real person
+- `scope` decides if a new look is kept for a frame, a track or a session
+- `boxes: detected` finds people without the dataset labels. It works for blur, pixelate, solid and synthetic
+- `coverage` counts labelled people who were not fully hidden
+- `twinshield compare` tests if one run leaks less than another on the same people
+- Configs in `configs/synthetic`
+
+Changed: `configs/tracking` now uses detected boxes, so its scores are lower than in v0.2. Runs also write `per_person.json`, which has true person ids and should not be shared. The `vlm` attack frees the GPU memory of its model when it is done.
+
 ## v0.2.0
 
 Stronger attackers. It shows how much is still leaked when the attacker trains on the anonymized video, uses camera positions or asks a vision language model.
