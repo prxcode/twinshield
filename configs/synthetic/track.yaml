@@ -1,0 +1,21 @@
+name: detected_synthetic_track
+source:
+  name: wildtrack
+  root: data/Wildtrack_subset
+  split: test
+anonymizer:
+  name: synthetic
+  scope: track
+  params:
+    boxes: detected
+    pad: 0.2
+probes:
+  - name: osnet
+  - name: trained_osnet
+    attacker: adaptive
+  - name: trajectory
+    attacker: adaptive
+  - name: vlm
+utility:
+  - name: detection
+  - name: coverage

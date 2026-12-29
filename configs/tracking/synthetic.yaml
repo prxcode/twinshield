@@ -1,0 +1,12 @@
+name: tracking_synthetic
+source:
+  name: wildtrack
+  root: data/Wildtrack_dense
+  split: test
+anonymizer:
+  name: synthetic
+  params:
+    boxes: detected
+    pad: 0.2
+utility:
+  - name: tracking

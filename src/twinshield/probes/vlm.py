@@ -168,6 +168,9 @@ class VlmProbe(ReidProbe):
         raw_answers = [self.ask(raw_best[k][1]) for k in keys]
         anon_answers = [self.ask(anon_best[k][1]) for k in keys]
 
+        # the model would keep 3 GB of GPU memory for 5 minutes
+        self.call("/api/generate", {"model": self.params.model, "keep_alive": 0})
+
         used = [(a, b) for a, b in zip(raw_answers, anon_answers, strict=True) if a and b]
         if not used:
             raise ValueError("the model gave no usable answers")

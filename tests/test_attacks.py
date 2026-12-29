@@ -154,6 +154,8 @@ def fake_vlm(monkeypatch, tmp_path):
     def call(self, path, data=None):
         if path == "/api/tags":
             return {"models": [{"name": "fake", "digest": "0" * 64}]}
+        if path == "/api/generate":
+            return {}
         import base64
         import io
 

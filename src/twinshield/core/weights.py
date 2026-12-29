@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,8 @@ class Weights:
     file: str
     url: str
     sha256: str
+    # set if the url is a zip file and only this file in it is needed
+    member: str | None = None
 
 
 def weights_dir() -> Path:
@@ -27,6 +30,10 @@ def get_weights(weights: Weights) -> Path:
         print(f"downloading {weights.file}")
         part = path.with_suffix(".part")
         urllib.request.urlretrieve(weights.url, part)
+        if weights.member:
+            with zipfile.ZipFile(part) as archive:
+                data = archive.read(weights.member)
+            part.write_bytes(data)
         part.replace(path)
     if hashlib.sha256(path.read_bytes()).hexdigest() != weights.sha256:
         raise ValueError(f"{path} does not match the expected hash, delete it and try again")

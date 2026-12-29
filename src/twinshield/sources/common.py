@@ -19,6 +19,8 @@ class FrameRecord:
     timestamp: float
     path: Path
     boxes: list[PersonBox]
+    # areas changed by the anonymizer, None for original video
+    hidden: list | None = None
 
 
 def pick_cameras(wanted: Sequence[str], available: Sequence[str]) -> list[str]:
@@ -68,6 +70,7 @@ def make_clips(camera_id: str, records: Sequence[FrameRecord], cfg: SourceConfig
             timestamps=[r.timestamp for r in part],
             images=np.stack(images),
             boxes=[r.boxes for r in part],
+            meta={} if part[0].hidden is None else {"hidden": [r.hidden for r in part]},
         )
         if start + cfg.clip_len >= len(records):
             break

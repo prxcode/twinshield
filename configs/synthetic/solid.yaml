@@ -1,0 +1,20 @@
+name: detected_solid
+source:
+  name: wildtrack
+  root: data/Wildtrack_subset
+  split: test
+anonymizer:
+  name: solid
+  params:
+    boxes: detected
+    pad: 0.2
+probes:
+  - name: osnet
+  - name: trained_osnet
+    attacker: adaptive
+  - name: trajectory
+    attacker: adaptive
+  - name: vlm
+utility:
+  - name: detection
+  - name: coverage

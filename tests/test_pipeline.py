@@ -10,6 +10,7 @@ from twinshield.core.config import AnonymizerConfig, RunConfig, SourceConfig
 from twinshield.core.registry import lookup
 from twinshield.core.runner import open_source, run
 from twinshield.probes.reid import Crops, rank
+from twinshield.report.compare import make_compare
 from twinshield.report.pareto import Point, best_points
 from twinshield.sources.fixture import make_fixture
 
@@ -55,6 +56,18 @@ def test_solid_hides_more_than_blur(data, tmp_path):
 def test_same_config_gives_same_numbers(data, tmp_path):
     cfg = make_config(data, tmp_path, "pixelate")
     assert results(run(cfg)) == results(run(cfg))
+
+
+def test_compare_uses_the_same_people(data, tmp_path):
+    blur, solid = (run(make_config(data, tmp_path, m)) for m in ("blur", "solid"))
+    rows = make_compare(blur, solid).splitlines()
+    values = rows[2].replace("(", "").replace(")", "").replace("to", "").replace("|", "").split()
+    name, first, second, difference, low, high = values
+    assert name == "color_reid"
+    assert float(first) == pytest.approx(results(blur)["color_reid.leakage"]["value"], abs=0.001)
+    assert float(difference) == pytest.approx(float(first) - float(second), abs=0.002)
+    assert 0 < float(low) < float(high)
+    assert "0.000 (0.000 to 0.000)" in make_compare(blur, blur)
 
 
 def test_shared_files_have_no_ids_or_paths(data, tmp_path):

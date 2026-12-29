@@ -40,6 +40,7 @@ def run(cfg: RunConfig) -> Path:
 
     def hide_people(source: VideoSource, out: Path) -> VideoSource:
         writer = ClipWriter(out)
+        anonymizer.prepare(source)
         for camera in source.cameras:
             if cfg.anonymizer.scope != "session":
                 anonymizer.reset()
@@ -56,7 +57,10 @@ def run(cfg: RunConfig) -> Path:
         raw_train = open_source(cfg.source.model_copy(update={"split": "train"}))
         anon_train = hide_people(raw_train, run_dir / "anon_train")
 
+    anonymizer.close()
+
     metrics: list[Metric] = []
+    per_person = {}
     for part, evaluator in evaluators:
         try:
             if part in cfg.probes and part.attacker == "adaptive":
@@ -66,6 +70,8 @@ def run(cfg: RunConfig) -> Path:
             note = f"{type(error).__name__}: {error}"
             found = [Metric(name=part.name, status="failed", higher_is_better=False, note=note)]
         metrics += found
+        if getattr(evaluator, "per_person", None):
+            per_person[part.name] = evaluator.per_person
         log("evaluate", details={"name": part.name, "status": [m.status for m in found]})
     log("run_end")
 
@@ -76,5 +82,7 @@ def run(cfg: RunConfig) -> Path:
         "metrics": [m.model_dump(mode="json") for m in metrics],
         "audit_head": audit.head,
     }
+    # has true person ids, so it is kept apart from the results
+    (run_dir / "per_person.json").write_text(json.dumps(per_person), encoding="utf-8")
     (run_dir / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     return run_dir

@@ -7,7 +7,8 @@ from scipy.optimize import linear_sum_assignment
 from twinshield.core.idf1 import idf1
 from twinshield.core.interfaces import VideoSource
 from twinshield.core.types import Metric
-from twinshield.utility.detection import Detection, DetectionParams, iou
+from twinshield.core.yolox import iou
+from twinshield.utility.detection import Detection, DetectionParams
 
 
 class TrackingParams(DetectionParams):

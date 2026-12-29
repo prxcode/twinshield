@@ -5,5 +5,8 @@ source:
   split: test
 anonymizer:
   name: pixelate
+  params:
+    boxes: detected
+    pad: 0.2
 utility:
   - name: tracking

@@ -129,7 +129,13 @@ class ReidProbe(LeakageProbe):
         if not np.array_equal(base.people, attack.people):
             raise ValueError("raw and anonymized video do not have the same people")
 
-        people = len(np.unique(base.people))
+        ids, owner = np.unique(base.people, return_inverse=True)
+        people = len(ids)
+        above = [np.bincount(owner, r.ap - r.chance) for r in (attack, base)]
+        self.per_person = {
+            str(i): [float(a), float(b), int(n)]
+            for i, a, b, n in zip(ids, *above, np.bincount(owner), strict=True)
+        }
         raw_map = self.metric("map_raw", base, base.ap)
         return [
             self.leakage(base, attack, raw_map.ci_low, people),

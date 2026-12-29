@@ -8,6 +8,7 @@ from pathlib import Path
 from twinshield.audit.jsonl import verify_run
 from twinshield.core.config import RunConfig
 from twinshield.core.runner import open_source, run
+from twinshield.report.compare import make_compare
 from twinshield.report.pareto import make_pareto
 from twinshield.report.tables import make_report
 from twinshield.sources.fixture import make_fixture
@@ -61,6 +62,10 @@ def cmd_pareto(args) -> int:
     return write(make_pareto(args.runs, args.utility), args)
 
 
+def cmd_compare(args) -> int:
+    return write(make_compare(args.first, args.second), args)
+
+
 def write(text: str, args) -> int:
     if args.out:
         args.out.write_text(text, encoding="utf-8")
@@ -101,6 +106,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--utility", default="detection.relative")
     p.add_argument("--out", type=Path)
     p.set_defaults(func=cmd_pareto)
+
+    p = commands.add_parser("compare", help="test if one run leaks less than another")
+    p.add_argument("first", type=Path)
+    p.add_argument("second", type=Path)
+    p.add_argument("--out", type=Path)
+    p.set_defaults(func=cmd_compare)
 
     p = commands.add_parser("verify", help="check the audit log of a run")
     p.add_argument("run", type=Path)

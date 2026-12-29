@@ -42,11 +42,20 @@ class Anonymizer(ABC):
     def anonymize(self, clip: Clip) -> Clip:
         """Return a new clip with the same shape and frame ids. Never edit the input."""
 
+    def prepare(self, source: VideoSource) -> None:  # noqa: B027
+        """Look at a whole video before it is anonymized, for example to find the background."""
+
+    def close(self) -> None:  # noqa: B027
+        """Free models. Called when all video is done."""
+
     def reset(self) -> None:  # noqa: B027
         """Clear identity memory. Called between cameras unless scope is session."""
 
 
 class LeakageProbe(ABC):
+    # sums per true person, saved next to the results so that two runs can be compared
+    per_person: dict[str, list[float]] | None = None
+
     def __init__(self, cfg: ProbeConfig, seed: int) -> None:
         self.cfg = cfg
         self.seed = seed

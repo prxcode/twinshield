@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "twinshield"
-version = "0.2.0"
+version = "0.3.0"
 description = "Measure identity leakage and utility of anonymized multi-camera video"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "licenses/*.txt"]
 authors = [{ name = "prxcode" }]
 requires-python = ">=3.11"
 dependencies = [
@@ -22,6 +22,7 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 models = ["onnxruntime>=1.18", "scipy>=1.11"]
 train = ["torch>=2.4"]
+synthetic = ["torch>=2.4", "diffusers>=0.43", "transformers>=5.27", "accelerate>=1.16", "peft>=0.22"]
 
 [project.urls]
 Repository = "https://github.com/prxcode/twinshield"

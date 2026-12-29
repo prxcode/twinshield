@@ -13,6 +13,7 @@ COMPONENTS = {
         "blur": "twinshield.anonymizers.redact:Blur",
         "pixelate": "twinshield.anonymizers.redact:Pixelate",
         "solid": "twinshield.anonymizers.redact:Solid",
+        "synthetic": "twinshield.anonymizers.synthetic:Synthetic",
     },
     "probe": {
         "color_reid": "twinshield.probes.reid:ColorReid",
@@ -24,6 +25,7 @@ COMPONENTS = {
     "utility": {
         "motion": "twinshield.utility.motion:Motion",
         "detection": "twinshield.utility.detection:Detection",
+        "coverage": "twinshield.utility.coverage:Coverage",
         "tracking": "twinshield.utility.tracking:Tracking",
     },
 }

@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from twinshield.core.weights import Weights, get_weights
-from twinshield.utility.detection import average_precision, decode, nms
+from twinshield.core.yolox import decode, nms
+from twinshield.utility.detection import average_precision
 
 BOXES = np.array([[0, 0, 10, 10], [1, 0, 11, 10], [50, 50, 60, 70]], dtype=float)
 

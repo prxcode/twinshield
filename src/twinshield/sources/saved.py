@@ -39,6 +39,8 @@ class ClipWriter:
                     for b in clip.boxes[i]
                 ],
             }
+            if "hidden" in clip.meta:
+                frames[frame_id]["hidden"] = clip.meta["hidden"][i]
             for b in clip.boxes[i]:
                 if b.person_id is not None:
                     people[b.track_id] = b.person_id
@@ -77,6 +79,7 @@ class SavedSource(VideoSource):
                     )
                     for b in frame["boxes"]
                 ],
+                hidden=frame.get("hidden"),
             )
             for frame in split_frames(self.index[camera_id], self.cfg.split)
         ]
