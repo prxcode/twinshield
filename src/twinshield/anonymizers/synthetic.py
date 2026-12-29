@@ -147,7 +147,11 @@ class Synthetic(Anonymizer):
             TINY_VAE[0], revision=TINY_VAE[1], torch_dtype=kind, cache_dir=where["cache_dir"]
         )
         pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
-        pipe.load_lora_weights(LCM[0], revision=LCM[1], cache_dir=where["cache_dir"])
+        # without the file name this fails when there is no internet
+        pipe.load_lora_weights(
+            LCM[0], revision=LCM[1], weight_name="pytorch_lora_weights.safetensors",
+            cache_dir=where["cache_dir"],
+        )  # fmt: skip
         pipe.fuse_lora()
         pipe.set_progress_bar_config(disable=True)
         return pipe.to("cuda" if torch.cuda.is_available() else "cpu")
